@@ -1,10 +1,9 @@
 <script setup>
-import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { createPlanet } from './planet.js'
 import { store } from './store.js'
 import { today, autoSeason, autoTime, weatherOf, linePool } from './logic.js'
 import { LINES } from './config.js'
-import { musicBox } from './musicbox.js'
 
 const SEASON_KO = { spring: '봄', summer: '여름', autumn: '가을', winter: '겨울' }
 const TIME_KO = { dawn: '새벽', day: '낮', dusk: '노을', night: '밤' }
@@ -24,11 +23,9 @@ async function readWeather() {
 const clockTimer = setInterval(() => { season.value = autoSeason(); time.value = autoTime() }, 3e5)
 const weatherTimer = setInterval(readWeather, 18e5)
 const toast = ref('')
+const planet = shallowRef() // 버튼이 바로 부른다
 const zoomed = ref(false) // 강아지를 확대해 보는 중이면 제목을 비켜 준다
-const ghost = reactive({ show: false, x: 0, y: 0, icon: '' })
-const box = musicBox()
-const playing = ref(false)
-let planet, toastTimer, firstToday = !store.visits.includes(day), samples = []
+let toastTimer, firstToday = !store.visits.includes(day)
 
 if (firstToday) store.visits.push(day)
 
@@ -44,56 +41,20 @@ function pickLine(id) {
   if (firstToday) return (firstToday = false), pick(LINES.hello)
   return pick(linePool(LINES, id, { season: season.value, weather: weather.value }))
 }
-function onPaw() {
-  store.star = true
-  notify('참치·뽀미 별자리를 찾았어!')
-}
-
-watch([season, time, weather], () => planet?.setLook({ season: season.value, time: time.value, weather: weather.value }))
-
-// 간식·공 버튼: 꾹 눌러 끌기
-function grab(e, icon) {
-  e.currentTarget.setPointerCapture(e.pointerId)
-  Object.assign(ghost, { show: true, x: e.clientX, y: e.clientY, icon })
-  samples = [[e.clientX, e.clientY, e.timeStamp]]
-}
-function drag(e) {
-  if (!ghost.show) return
-  ghost.x = e.clientX
-  ghost.y = e.clientY
-  samples.push([e.clientX, e.clientY, e.timeStamp])
-  if (samples.length > 5) samples.shift() // 마지막 순간의 속도만 본다
-}
-function release(e, kind) {
-  if (!ghost.show) return
-  ghost.show = false
-  if (kind === 'snack') {
-    if (!planet.dropSnack(e.clientX, e.clientY)) notify('간식을 꾹 눌러서 별 위에 놓아줘!')
-    return
-  }
-  const [x0, y0, t0] = samples[0]
-  const dt = Math.max(16, e.timeStamp - t0)
-  const vx = (e.clientX - x0) / dt, vy = (e.clientY - y0) / dt
-  if (vy > -0.15) notify('공을 꾹 누른 채 위로 휙 밀어줘!')
-  else planet.throwBall(vx, vy)
-}
-// 키보드(Enter)로 눌렀을 때는 앞쪽에 놓고, 적당히 던진다
-const keySnack = (e) => e.detail === 0 && planet.dropSnack()
-const bubbles = () => planet.blowBubbles()
-const keyBall = (e) => e.detail === 0 && planet.throwBall(0, -1.2)
+watch([season, time, weather], () => planet.value?.setLook({ season: season.value, time: time.value, weather: weather.value }))
 
 onMounted(() => {
-  planet = createPlanet(canvas.value, overlay.value, {
-    onToast: notify, pickLine, onPaw,
+  planet.value = createPlanet(canvas.value, overlay.value, {
+    onToast: notify, pickLine,
     onZoom: (z) => (zoomed.value = z),
   })
-  planet.setLook({ season: season.value, time: time.value, weather: weather.value })
+  planet.value.setLook({ season: season.value, time: time.value, weather: weather.value })
   readWeather()
 })
 onBeforeUnmount(() => {
   clearInterval(clockTimer)
   clearInterval(weatherTimer)
-  planet?.dispose()
+  planet.value?.dispose()
 })
 </script>
 
@@ -112,15 +73,12 @@ onBeforeUnmount(() => {
 
     <p class="toast pen" role="status">{{ toast }}</p>
     <div class="hud">
-      <button class="hold" @pointerdown="grab($event, '🦴')" @pointermove="drag" @pointerup="release($event, 'snack')" @pointercancel="ghost.show = false" @click="keySnack">
-        <span class="ico" aria-hidden="true">🦴</span>끌어서 간식
-      </button>
-      <button class="hold" @pointerdown="grab($event, '🎾')" @pointermove="drag" @pointerup="release($event, 'ball')" @pointercancel="ghost.show = false" @click="keyBall">
-        <span class="ico" aria-hidden="true">🎾</span>휙 던지기
-      </button>
-      <button @click="bubbles"><span class="ico" aria-hidden="true">🫧</span>비눗방울</button>
-      <button :aria-pressed="playing" @click="playing = box.toggle()"><span class="ico" aria-hidden="true">🎵</span>오르골</button>
+      <!-- 놀이는 전부 한 번 누르면 된다 -->
+      <button @click="planet.dropSnack()"><span class="ico" aria-hidden="true">🦴</span>간식 주기</button>
+      <button @click="planet.throwBall()"><span class="ico" aria-hidden="true">🎾</span>공 던지기</button>
+      <button @click="planet.blowBubbles()"><span class="ico" aria-hidden="true">🫧</span>비눗방울</button>
+      <button @click="planet.chaseButterfly()"><span class="ico" aria-hidden="true">🦋</span>나비 쫓기</button>
+      <button @click="planet.squeakToy()"><span class="ico" aria-hidden="true">🐤</span>삑삑이</button>
     </div>
-    <span v-if="ghost.show" class="ghost" :style="{ left: ghost.x + 'px', top: ghost.y + 'px' }">{{ ghost.icon }}</span>
   </div>
 </template>

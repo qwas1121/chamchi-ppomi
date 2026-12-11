@@ -78,6 +78,4 @@ button { cursor: pointer; }
 .hud .txt { font: 700 0.95rem var(--title); }
 .hud button:active .ico { transform: translateY(3px) scale(0.96); }
 .hud button[aria-pressed='true'] .ico { background: var(--pink); }
-.hud .hold { touch-action: none; user-select: none; -webkit-user-select: none; }
-.ghost { position: fixed; z-index: 9; translate: -50% -70%; font-size: 44px; pointer-events: none; filter: drop-shadow(0 6px 6px rgb(43 35 64 / 0.3)); }
 

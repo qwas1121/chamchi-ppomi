@@ -125,18 +125,7 @@ export function createPlanet(canvas, overlay, opts) {
     m.position.set(x, y, z)
     return m
   }
-  // 방석: 참치는 분홍 복슬 방석, 뽀미는 남색 테두리에 빨간 방석 (사진 속 그 방석들). 가끔 가서 자고, 밤엔 자주 잔다
-  const CUSHIONS = [[0.5, 2.3, '#f3c3d0', '#f8dbe3'], [0.62, 2.72, '#2f3f73', '#c8424e']].map(([th, ph, rim, mid]) => {
-    prop(th, ph, (g) => {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.09, 12, 32).rotateX(Math.PI / 2), L(rim))
-      ring.position.y = 0.07
-      const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.27, 0.06, 32), L(mid))
-      seat.position.y = 0.03
-      g.add(ring, seat)
-    })
-    return dirFrom(th, ph)
-  })
-  // 삑삑이: 노란 고무 오리. 누르면 삑! 하고, 아이들이 달려와 물고 흔든다
+  // 삑삑이: 노란 고무 오리. 버튼을 누르면 삑! 하고, 아이들이 달려와 물고 흔든다
   const TOY_AT = dirFrom(0.42, 4.1)
   const toy = prop(0.42, 4.1, (g) => {
     const yellow = L('#ffd65a')
@@ -225,7 +214,7 @@ export function createPlanet(canvas, overlay, opts) {
   }
   moveButterflies(0)
 
-  // ── 하늘: 별, 발바닥 별자리 ──
+  // ── 하늘: 별 ──
   const starPos = new Float32Array(360 * 3)
   for (let i = 0; i < 360; i++) V().randomDirection().multiplyScalar(60).toArray(starPos, i * 3)
   const starGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(starPos, 3))
@@ -247,20 +236,6 @@ export function createPlanet(canvas, overlay, opts) {
   const _drop = V()
   placeDrops()
   scene.add(drops)
-
-  const pawMat = new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0.7 })
-  const paw = new THREE.Group()
-  ;[[0, -0.25, 0.2], [-0.5, 0.2, 0.1], [-0.18, 0.5, 0.1], [0.18, 0.5, 0.1], [0.5, 0.2, 0.1]].forEach(([x, y, r]) => {
-    const s = new THREE.Mesh(ball8, pawMat)
-    s.position.set(x, y, 0)
-    s.scale.setScalar(r)
-    paw.add(s)
-  })
-  paw.add(hitBall(1.8, { kind: 'paw' }))
-  paw.position.set(Math.sin(2.2) * 30, -7, Math.cos(2.2) * 30)
-  paw.lookAt(0, 0.5, 0)
-  scene.add(paw)
-  let pawPulse = 0
 
   // ── 소리: 브라우저에서 바로 만든다 (첫 누름 뒤에만 소리가 난다) ──
   let audio
@@ -416,8 +391,6 @@ export function createPlanet(canvas, overlay, opts) {
     const lead = dogs[0]
     if (d !== lead && d.p.angleTo(lead.p) > 0.45) { // 뽀미는 참치가 멀어지면 따라간다
       goTo(d, V().randomDirection().multiplyScalar(0.3).add(lead.p).normalize(), 0.5, null, 0.12)
-    } else if (Math.random() < (look.time === 'night' ? 0.6 : 0.15)) {
-      goTo(d, CUSHIONS[dogs.indexOf(d)], 0.22, () => { act(d, 'sleep', 6 + Math.random() * 6); say(d, '쿨쿨…') }, 0.03)
     } else {
       goTo(d, dirFrom(0.08 + Math.random() * 0.7, Math.random() * 6.28), 0.22)
     }
@@ -452,7 +425,7 @@ export function createPlanet(canvas, overlay, opts) {
     d.h.addScaledVector(d.p, -d.h.dot(d.p)).normalize()
     orient(d.root, d.p, d.h)
 
-    const P = d.parts, happy = petting || d.belly, sleep = d.anim === 'sleep', shake = d.anim === 'shake'
+    const P = d.parts, happy = petting || d.belly, shake = d.anim === 'shake'
     if (moving) d.phase += dt * (6 + d.speed * 14)
     const sw = moving ? Math.sin(d.phase) * 0.7 : 0
     ;[sw, -sw, -sw, sw].forEach((x, i) => {
@@ -471,7 +444,7 @@ export function createPlanet(canvas, overlay, opts) {
     const mood = still && !near ? d.mood : ''
     d.hz = damp(d.hz ?? 0, mood === 'tilt' ? d.headTilt : 0, dt, 5)
     d.hy = damp(d.hy ?? d.yaw0, d.yaw0 + (mood === 'look' ? d.headYaw : 0) + (shake ? Math.sin(t * 20) * 0.5 : 0), dt, shake ? 30 : 4)
-    d.hx = damp(d.hx ?? 0, d.anim === 'eat' ? 0.55 + Math.sin(t * 16) * 0.12 : sleep ? 0.35 : shake ? 0.3 : near ? -0.45 : mood === 'sniff' ? 0.45 + Math.sin(t * 22) * 0.05 : 0, dt, 12)
+    d.hx = damp(d.hx ?? 0, d.anim === 'eat' ? 0.55 + Math.sin(t * 16) * 0.12 : shake ? 0.3 : near ? -0.45 : mood === 'sniff' ? 0.45 + Math.sin(t * 22) * 0.05 : 0, dt, 12)
     d.walk = damp(d.walk ?? 0, moving ? 1 : 0, dt, 6) // 걸을 땐 발걸음 따라 고개가 끄덕이고 살랑인다
     P.head.rotation.z = d.hz + Math.sin(d.phase) * 0.07 * d.walk
     P.head.rotation.y = d.hy + Math.sin(d.phase + 0.6) * 0.12 * d.walk
@@ -479,14 +452,12 @@ export function createPlanet(canvas, overlay, opts) {
     d.tilt.rotation.z = damp(d.tilt.rotation.z, d.belly ? 1.75 : 0, dt, 6)
     const hop = activity === 'chase' || activity === 'bubble' ? 0.1 : 0.04 // 나비·방울 쫓을 땐 깡총깡총
     const jump = t - (d.jumpAt ?? -9) < 0.45 ? Math.sin(((t - d.jumpAt) / 0.45) * Math.PI) * 0.28 : 0 // 방울 잡으러 폴짝
-    d.tilt.position.y = damp(d.tilt.position.y, d.belly ? 0.15 : sleep ? -0.1 : jump || (moving ? Math.abs(Math.sin(d.phase)) * hop : 0), dt, jump ? 40 : 14) // 자면 방석에 폭 파묻힌다
-    d.tilt.scale.y = sleep && !reduced ? 1 + Math.sin(t * 2.2 + d.seed) * 0.025 : 1 // 새근새근 숨쉬기
-    for (const e of d.eyes) e.scale.y = damp(e.scale.y, happy || sleep ? 0.12 : 1, dt, 16)
+    d.tilt.position.y = damp(d.tilt.position.y, d.belly ? 0.15 : jump || (moving ? Math.abs(Math.sin(d.phase)) * hop : 0), dt, jump ? 40 : 14)
+    for (const e of d.eyes) e.scale.y = damp(e.scale.y, happy ? 0.12 : 1, dt, 16)
   }
 
   // 누른 아이는 멈춰서 얼굴(몸이 아니라)을 카메라 쪽으로 돌리고 말하는 동안 기다린다
   function faceCamera(d, ms) {
-    if (d.anim === 'sleep') Object.assign(d, { until: 0, after: null, anim: 'idle' }) // 자다가 깬다
     if (activity || d.belly) return
     const c = camera.position.clone().addScaledVector(d.p, -R)
     c.addScaledVector(d.p, -c.dot(d.p)).normalize()
@@ -520,14 +491,9 @@ export function createPlanet(canvas, overlay, opts) {
   }
   let boneFall = 0
   const boneDir = V()
-  function dropSnack(x, y) {
-    if (activity) return busy(), true
-    let d = front()
-    if (x != null) {
-      const h = hitAt(x, y, [ground])
-      if (!h) return false
-      d = h.point.clone().normalize()
-    }
+  function dropSnack() {
+    if (activity) return busy()
+    const d = front((Math.random() - 0.5) * 1.1).addScaledVector(UP, Math.random() * 0.5).normalize() // 보이는 쪽 아무 데나
     poke()
     activity = 'snack'
     boneDir.copy(d)
@@ -560,8 +526,8 @@ export function createPlanet(canvas, overlay, opts) {
     activity = null
     if (msg) opts.onToast(msg)
   }
-  // vx, vy: 손가락을 민 속도(px/ms). 위로 밀면 vy 가 음수
-  function throwBall(vx, vy) {
+  // 세기와 좌우 방향은 매번 조금씩 다르게
+  function throwBall(vx = (Math.random() - 0.5) * 1.6, vy = -(0.8 + Math.random() * 1.2)) {
     if (activity) return busy()
     poke()
     const sp = Math.hypot(vx, vy)
@@ -752,7 +718,6 @@ export function createPlanet(canvas, overlay, opts) {
       if (u.kind === 'dog') faceCamera(u.dog, say(u.dog, opts.pickLine(u.dog.id)))
       else if (u.kind === 'butterfly') chase(u.b)
       else if (u.kind === 'toy') squeakToy()
-      else if (u.kind === 'paw') { pawPulse = 2; pawMat.opacity = 1; opts.onPaw() }
     }
     down = null
   }
@@ -847,10 +812,6 @@ export function createPlanet(canvas, overlay, opts) {
       toyPulse -= dt
       toy.scale.set(1, 1 - Math.max(0, Math.sin(toyPulse * 16)) * 0.3, 1)
     }
-    if (pawPulse > 0) {
-      pawPulse -= dt
-      paw.scale.setScalar(1 + Math.max(0, Math.sin(pawPulse * 9)) * 0.35)
-    }
     if (!reduced) {
       clouds.rotation.y -= dt * 0.02
       moveButterflies(t)
@@ -878,7 +839,8 @@ export function createPlanet(canvas, overlay, opts) {
   io.observe(canvas)
 
   return {
-    setLook, dropSnack, throwBall, blowBubbles,
+    setLook, dropSnack, throwBall, blowBubbles, squeakToy,
+    chaseButterfly: () => chase(butterflies[Math.floor(Math.random() * butterflies.length)]),
     say: (id, text) => say(dogs.find((d) => d.id === id), text),
     dispose() {
       io.disconnect()

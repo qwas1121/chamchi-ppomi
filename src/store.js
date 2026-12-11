@@ -9,7 +9,6 @@ try {
 
 export const store = reactive({
   visits: [], // 출석한 날짜
-  star: false, // 별자리 찾음
   ...saved,
 })
 
