@@ -4,6 +4,7 @@ import { createPlanet } from './planet.js'
 import { store } from './store.js'
 import { today, autoSeason, autoTime, weatherOf, linePool } from './logic.js'
 import { LINES } from './config.js'
+import { musicBox } from './musicbox.js'
 
 const SEASON_KO = { spring: '봄', summer: '여름', autumn: '가을', winter: '겨울' }
 const TIME_KO = { dawn: '새벽', day: '낮', dusk: '노을', night: '밤' }
@@ -25,6 +26,8 @@ const weatherTimer = setInterval(readWeather, 18e5)
 const toast = ref('')
 const zoomed = ref(false) // 강아지를 확대해 보는 중이면 제목을 비켜 준다
 const ghost = reactive({ show: false, x: 0, y: 0, icon: '' })
+const box = musicBox()
+const playing = ref(false)
 let planet, toastTimer, firstToday = !store.visits.includes(day), samples = []
 
 if (firstToday) store.visits.push(day)
@@ -114,6 +117,7 @@ onBeforeUnmount(() => {
       <button class="hold" @pointerdown="grab($event, '🎾')" @pointermove="drag" @pointerup="release($event, 'ball')" @pointercancel="ghost.show = false" @click="keyBall">
         <span class="ico" aria-hidden="true">🎾</span>휙 던지기
       </button>
+      <button :aria-pressed="playing" @click="playing = box.toggle()"><span class="ico" aria-hidden="true">🎵</span>오르골</button>
     </div>
     <span v-if="ghost.show" class="ghost" :style="{ left: ghost.x + 'px', top: ghost.y + 'px' }">{{ ghost.icon }}</span>
   </div>

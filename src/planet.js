@@ -162,6 +162,40 @@ export function createPlanet(canvas, overlay, opts) {
   glow.scale.setScalar(7.4)
   scene.add(clouds, glow)
 
+  // ── 나비: 참치는 분홍나비, 뽀미는 하늘나비. 늘 별 위를 팔랑팔랑 날아다니고, 누르면 둘이 쫓아간다 ──
+  const butterflies = [['#f7b9cf', 0, '분홍나비'], ['#a9d3f2', 3, '하늘나비']].map(([color, seed, name]) => {
+    const b = new THREE.Group()
+    b.add(hitBall(0.2, { kind: 'butterfly', b }))
+    const wingMat = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide })
+    b.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.05, 2, 6).rotateX(Math.PI / 2), L('#4a3b33')))
+    b.userData = { seed, name, dir: V(), wings: [1, -1].map((s) => {
+      const pivot = new THREE.Group() // 몸통(z축)을 경첩으로 날개가 접혔다 펴진다
+      for (const [r, x, z] of [[0.05, 0.045, 0.02], [0.034, 0.035, -0.03]]) { // 앞날개·뒷날개
+        const w = new THREE.Mesh(new THREE.CircleGeometry(r, 14).rotateX(-Math.PI / 2), wingMat)
+        w.position.set(x * s, 0, z)
+        pivot.add(w)
+      }
+      b.add(pivot)
+      return pivot
+    }) }
+    b.scale.setScalar(1.5)
+    scene.add(b)
+    return b
+  })
+  const flyAt = (sec, seed) => dirFrom(0.75 + Math.sin(sec * 0.21 + seed) * 0.45, sec * 0.12 + seed + Math.sin(sec * 0.17 + seed) * 0.8)
+    .multiplyScalar(R + 0.45 + Math.sin(sec * 0.9 + seed) * 0.12 + Math.sin(sec * 7 + seed) * 0.02)
+  const moveButterflies = (sec) => {
+    for (const b of butterflies) {
+      const { seed, wings, dir } = b.userData
+      b.position.copy(flyAt(sec, seed))
+      dir.copy(b.position).normalize() // 나비 바로 아래 땅 (쫓아갈 때 목표)
+      b.up.copy(dir)
+      b.lookAt(flyAt(sec + 0.1, seed))
+      wings.forEach((w, i) => (w.rotation.z = (i ? -1 : 1) * Math.sin(sec * 14 + seed) * 0.9))
+    }
+  }
+  moveButterflies(0)
+
   // ── 하늘: 별, 발바닥 별자리 ──
   const starPos = new Float32Array(360 * 3)
   for (let i = 0; i < 360; i++) V().randomDirection().multiplyScalar(60).toArray(starPos, i * 3)
@@ -238,7 +272,7 @@ export function createPlanet(canvas, overlay, opts) {
 
   // ── 강아지 ──
   let t = 0 // 별의 시간(초). 화면에서 벗어나면 멈춘다
-  let activity = null // 지금 하는 놀이: greet | snack | ball
+  let activity = null // 지금 하는 놀이: greet | snack | ball | chase
   let resumeAt = 0
   const poke = () => { controls.autoRotate = false; resumeAt = t + 6 }
   const busy = () => opts.onToast('잠깐, 지금 노는 중이야!')
@@ -374,7 +408,8 @@ export function createPlanet(canvas, overlay, opts) {
       P['leg' + i].rotation.x = d.belly ? Math.sin(t * 9 + i * 1.7) * 0.5 : x // 배 보이면 꼼지락
     })
     const still = !moving && !happy && d.anim === 'idle' && !d.face // 말 거는 중엔 얼굴을 이쪽으로 둔다
-    P.tail.rotation.z = Math.sin(t * (happy ? 24 : moving ? 11 : 6) + d.seed) * (happy ? 0.5 : 0.28)
+    const near = still && butterflies.some((b) => d.p.angleTo(b.userData.dir) < 0.35) // 나비가 머리 위로 지나가면 올려다본다
+    P.tail.rotation.z = Math.sin(t * (happy ? 24 : near ? 16 : moving ? 11 : 6) + d.seed) * (happy ? 0.5 : 0.28)
     if (t > d.tiltAt) { // 가만히 있을 땐 가끔 갸웃하거나, 두리번거리거나, 땅 냄새를 맡는다
       const r = Math.random()
       d.mood = r < 0.3 ? 'tilt' : r < 0.6 ? 'look' : r < 0.8 ? 'sniff' : ''
@@ -382,16 +417,16 @@ export function createPlanet(canvas, overlay, opts) {
       d.headYaw = (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.4)
       d.tiltAt = t + 2 + Math.random() * 3
     }
-    const mood = still ? d.mood : ''
+    const mood = still && !near ? d.mood : ''
     d.hz = damp(d.hz ?? 0, mood === 'tilt' ? d.headTilt : 0, dt, 5)
     d.hy = damp(d.hy ?? d.yaw0, d.yaw0 + (mood === 'look' ? d.headYaw : 0), dt, 4)
-    d.hx = damp(d.hx ?? 0, d.anim === 'eat' ? 0.55 + Math.sin(t * 16) * 0.12 : mood === 'sniff' ? 0.45 + Math.sin(t * 22) * 0.05 : 0, dt, 12)
+    d.hx = damp(d.hx ?? 0, d.anim === 'eat' ? 0.55 + Math.sin(t * 16) * 0.12 : near ? -0.45 : mood === 'sniff' ? 0.45 + Math.sin(t * 22) * 0.05 : 0, dt, 12)
     d.walk = damp(d.walk ?? 0, moving ? 1 : 0, dt, 6) // 걸을 땐 발걸음 따라 고개가 끄덕이고 살랑인다
     P.head.rotation.z = d.hz + Math.sin(d.phase) * 0.07 * d.walk
     P.head.rotation.y = d.hy + Math.sin(d.phase + 0.6) * 0.12 * d.walk
     P.head.rotation.x = d.hx + Math.sin(d.phase * 2) * 0.08 * d.walk
     d.tilt.rotation.z = damp(d.tilt.rotation.z, d.belly ? 1.75 : 0, dt, 6)
-    d.tilt.position.y = damp(d.tilt.position.y, d.belly ? 0.15 : moving ? Math.abs(Math.sin(d.phase)) * 0.04 : 0, dt, 14)
+    d.tilt.position.y = damp(d.tilt.position.y, d.belly ? 0.15 : moving ? Math.abs(Math.sin(d.phase)) * (activity === 'chase' ? 0.1 : 0.04) : 0, dt, 14)
     for (const e of d.eyes) e.scale.y = damp(e.scale.y, happy ? 0.12 : 1, dt, 16)
   }
 
@@ -525,6 +560,23 @@ export function createPlanet(canvas, overlay, opts) {
     ball.mesh.position.copy(ball.pos)
   }
 
+  // ── 나비 쫓기: 누른 나비를 둘이 몇 초 동안 쫓아다니다 놓친다 ──
+  let chaseEnd = 0
+  function chase(b) {
+    if (activity) return busy()
+    poke()
+    activity = 'chase'
+    chaseEnd = t + 5
+    for (const d of dogs) goTo(d, b.userData.dir, 0.9, null, -1) // 나비 밑을 계속 쫓는다
+    opts.onToast(`참치랑 뽀미가 ${b.userData.name}를 쫓아가!`)
+  }
+  function endChase() {
+    dogs.forEach(stop)
+    dogs.forEach((d) => hearts(d))
+    activity = null
+    opts.onToast('나비가 너무 빨라서 놓쳤어, 히히')
+  }
+
   // ── 누르기 / 쓰다듬기 ──
   const ray = new THREE.Raycaster()
   const ndc = new THREE.Vector2()
@@ -571,6 +623,7 @@ export function createPlanet(canvas, overlay, opts) {
     if (e.type === 'pointerup' && u && down.moved < 10 && e.timeStamp - down.at < 500) {
       poke()
       if (u.kind === 'dog') faceCamera(u.dog, say(u.dog, opts.pickLine(u.dog.id)))
+      else if (u.kind === 'butterfly') chase(u.b)
       else if (u.kind === 'paw') { pawPulse = 2; pawMat.opacity = 1; opts.onPaw() }
     }
     down = null
@@ -654,6 +707,7 @@ export function createPlanet(canvas, overlay, opts) {
         if (m) m.p.addScaledVector(_a.copy(m.p).sub(o.p).add(_b.set(1e-4, 0, 0)).normalize(), dt * 0.4).normalize()
       }
       updateBall(dt)
+      if (activity === 'chase' && t > chaseEnd) endChase()
     }
     if (boneFall > 0) {
       boneFall -= dt
@@ -666,6 +720,7 @@ export function createPlanet(canvas, overlay, opts) {
     }
     if (!reduced) {
       clouds.rotation.y -= dt * 0.02
+      moveButterflies(t)
       if (drops.visible) {
         const fall = dt * (look.weather === 'snow' ? 0.4 : 3)
         for (let i = 0; i < DROPS; i++) if ((dropR[i] -= fall) < R) dropR[i] += 3
