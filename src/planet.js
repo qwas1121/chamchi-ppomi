@@ -20,8 +20,9 @@ const SEASONS = {
 }
 
 const DOG_DEFS = [
-  { id: 'chamchi', name: '참치', file: 'dog.glb' }, // 하얀 아이
-  { id: 'ppomi', name: '뽀미', file: 'dog.glb', tint: '#e3a878' }, // 갈색 곱슬이: 같은 모델을 갈색으로
+  { id: 'chamchi', name: '참치', file: 'chamchi.glb' }, // 하얀 아이
+  { id: 'ppomi', name: '뽀미', file: 'ppomi.glb' }, // 살구색 곱슬이
+  // 모델은 tools/prep.py 로 만든다 (Tripo 원본 → 얼룩 지우기, 반짝이는 눈, 뼈대)
 ]
 const dirFrom = (theta, phi) => V(Math.sin(theta) * Math.cos(phi), Math.cos(theta), Math.sin(theta) * Math.sin(phi))
 // 별 표면에 세우기: up = 바깥쪽, fwd = 바라보는 방향
@@ -247,7 +248,7 @@ export function createPlanet(canvas, overlay, opts) {
     if (!o.isMesh) return
     o.castShadow = o.receiveShadow = true
     const m = o.material
-    if (m.isMeshStandardMaterial) Object.assign(m, { roughness: Math.max(m.roughness, 0.82), metalness: 0 })
+    if (m.isMeshStandardMaterial && m.name === 'Dog') Object.assign(m, { roughness: Math.max(m.roughness, 0.82), metalness: 0 })
   })
   const dogs = DOG_DEFS.map((def, i) => {
     const d = {
@@ -273,7 +274,6 @@ export function createPlanet(canvas, overlay, opts) {
     loader.load(import.meta.env.BASE_URL + 'models/' + def.file, (g) => {
       const model = g.scene
       soften(model)
-      if (def.tint) model.traverse((o) => o.isMesh && o.material.color.set(def.tint)) // 하얀 털 무늬에 색을 곱해 털색을 바꾼다
       // 모델 안의 뼈 (회전축이 모델 축과 같아서 rotation.x·z 를 그대로 쓴다)
       const bone = (n) => model.getObjectByName(n)
       d.parts = Object.fromEntries(['body', 'head', 'tail', 'leg0', 'leg1', 'leg2', 'leg3'].map((k) => [k, bone(k)]))
