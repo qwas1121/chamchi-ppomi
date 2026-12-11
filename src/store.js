@@ -1,0 +1,16 @@
+import { reactive, watch } from 'vue'
+
+// 내 브라우저에만 남는 진행 상황
+const KEY = 'chamchi-ppomi-me'
+let saved = {}
+try {
+  saved = JSON.parse(localStorage.getItem(KEY)) || {}
+} catch {}
+
+export const store = reactive({
+  visits: [], // 출석한 날짜
+  star: false, // 별자리 찾음
+  ...saved,
+})
+
+watch(store, (s) => localStorage.setItem(KEY, JSON.stringify(s)), { deep: true })

@@ -1,0 +1,83 @@
+:root {
+  --cream: #fbf7f2;
+  --pink: #f3c3d0;
+  --rose: #b85c7c; /* 크림 위에서 읽히는 진한 분홍 */
+  --ink: #2b2340;
+  --soft: #6b6480;
+  --line: #e9dfd8;
+  --shelf: #f1e7df;
+  --title: 'Gowun Batang', serif;
+  --pen: 'Nanum Pen Script', cursive;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --lift: 0 3px 0 rgb(43 35 64 / 0.16), 0 10px 22px -12px rgb(43 35 64 / 0.45);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--cream);
+  color: var(--ink);
+  font: 400 16px/1.7 'Noto Sans KR', system-ui, sans-serif;
+  word-break: keep-all;
+  -webkit-tap-highlight-color: transparent;
+}
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+a { color: var(--rose); text-underline-offset: 3px; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pen { font-family: var(--pen); font-size: 1.5rem; line-height: 1.35; }
+
+/* ── 첫 화면: 3D 강아지별이 화면 가득 ── */
+.hero { position: fixed; inset: 0; overflow: hidden; color: var(--cream); background: #9cc3ea; --shade: rgb(43 35 64 / 0.35); }
+.hero[data-time='day'] { color: var(--ink); --shade: rgb(255 255 255 / 0.6); }
+.hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+
+/* 확대해 강아지를 볼 때는 제목이 가리지 않게 흐리게 비켜 준다 */
+.title { transition: opacity 0.3s var(--ease), translate 0.3s var(--ease); }
+.zoomed .title { opacity: 0; translate: 0 -12px; }
+
+@media (prefers-reduced-motion: reduce) { .title { transition: none; } }
+.title { position: absolute; inset: max(28px, env(safe-area-inset-top)) 16px auto; text-align: center; pointer-events: none; text-shadow: 0 1px 12px var(--shade); }
+.title .pen { font-size: 1.6rem; opacity: 0.92; }
+.title h1 { font: 700 clamp(1.7rem, 6.6vw, 2.8rem)/1.2 var(--title); letter-spacing: -0.03em; }
+.status { display: inline-block; margin-top: 10px; padding: 2px 14px; border-radius: 99px; background: var(--shade); font-size: 0.82rem; text-shadow: none; }
+
+.dog-anchor { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; will-change: transform; }
+.bubble {
+  position: relative; width: max-content; max-width: min(230px, 72vw); padding: 7px 15px; border-radius: 18px;
+  background: #fff; color: var(--ink); font: 1.4rem/1.25 var(--pen); text-align: center; box-shadow: var(--lift);
+}
+.bubble::after { content: ''; position: absolute; left: 50%; bottom: -5px; width: 12px; height: 12px; background: #fff; rotate: 45deg; translate: -50%; }
+.heart { position: absolute; color: #e58aa6; font-size: 24px; animation: heart 1.4s ease-out both; }
+@keyframes heart { from { opacity: 0; transform: translateY(0) scale(0.4); } 20% { opacity: 1; } to { opacity: 0; transform: translateY(-70px) scale(1.2); } }
+
+.toast {
+  position: absolute; left: 50%; bottom: calc(132px + env(safe-area-inset-bottom)); translate: -50%; width: max-content; max-width: 90vw;
+  padding: 5px 20px; border-radius: 99px; background: var(--ink); color: var(--cream); text-align: center; pointer-events: none;
+  box-shadow: var(--lift);
+}
+.toast:empty { display: none; }
+
+/* 아래 놀이 버튼: 동그란 아이콘 + 이름 */
+.hud {
+  position: absolute; inset: auto 8px calc(18px + env(safe-area-inset-bottom));
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px;
+}
+.hud button {
+  display: grid; justify-items: center; gap: 6px; min-width: 58px; padding: 0; border: 0; background: none;
+  color: inherit; font-size: 0.75rem; font-weight: 500; text-shadow: 0 1px 8px var(--shade);
+}
+.hud .ico {
+  display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%;
+  background: var(--cream); color: var(--ink); font-size: 1.55rem; text-shadow: none;
+  box-shadow: var(--lift); transition: transform 0.12s ease-out;
+}
+.hud .txt { font: 700 0.95rem var(--title); }
+.hud button:active .ico { transform: translateY(3px) scale(0.96); }
+.hud button[aria-pressed='true'] .ico { background: var(--pink); }
+.hud .hold { touch-action: none; user-select: none; -webkit-user-select: none; }
+.ghost { position: fixed; z-index: 9; translate: -50% -70%; font-size: 44px; pointer-events: none; filter: drop-shadow(0 6px 6px rgb(43 35 64 / 0.3)); }
+
