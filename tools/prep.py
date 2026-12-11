@@ -78,8 +78,9 @@ for _ in range(30):
     cent = np.array([pts[lab == i].mean(0) if (lab == i).any() else cent[i] for i in range(3)])
 size = [int((lab == i).sum()) for i in range(3)]
 nose_i = int(np.argmin(cent[:, 2]))  # 셋 중 가장 낮은 게 코 (고개를 돌리고 있어도 맞다)
-eyes_i = [i for i in range(3) if i != nose_i]
-eyes = sorted([cent[i] for i in eyes_i], key=lambda p: p[0])  # eye0 = x가 작은 쪽 (동이와 같게)
+eyes_i = sorted([i for i in range(3) if i != nose_i], key=lambda i: cent[i][0])  # eye0 = x가 작은 쪽 (동이와 같게)
+eyes = [cent[i] for i in eyes_i]
+eye_pts = [pts[lab == i] for i in eyes_i]
 eye_r = [np.percentile(np.linalg.norm(pts[lab == i] - cent[i], axis=1), 90) for i in eyes_i]
 nose = cent[nose_i]
 print('dark pts', len(pts), 'clusters', size, 'nose', nose, 'eyes', eyes, 'eye r', eye_r)
@@ -109,11 +110,13 @@ kd.balance()
 me.calc_normals_split() if hasattr(me, 'calc_normals_split') else None
 nrm = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('normal', nrm); nrm = nrm.reshape(-1, 3)
 eye_objs = []
-for n_, (e, r) in enumerate(zip(eyes, sorted(eye_r))):
+r = max(float(np.mean(eye_r)) * 1.25, H * 0.03)  # 두 눈은 같은 크기
+for n_, e in enumerate(eyes):
     near = [i for _, i, _ in kd.find_n(Vector(e), 30)]
     out_dir = Vector(nrm[near].mean(0)).normalized()
-    r = max(r * 1.25, H * 0.03)
-    centre = Vector(e) + out_dir * r * 0.25
+    # 그려진 눈의 가장 바깥 면을 기준으로 같은 깊이만큼 묻는다 (한쪽만 파묻히거나 튀어나오지 않게)
+    surf = max(float(Vector(q).dot(out_dir)) for q in eye_pts[n_])
+    centre = Vector(e) + out_dir * (surf - float(Vector(e).dot(out_dir)) - r * 0.45)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=r, location=centre)
     ball = bpy.context.active_object; ball.name = f'eye{n_}'; ball.data.materials.append(eye_mat)
     ball.scale = (1, 1, 1.12)  # 살짝 세로로 긴 눈

@@ -22,7 +22,10 @@ const SEASONS = {
 const DOG_DEFS = [
   { id: 'chamchi', name: '참치', file: 'chamchi.glb' }, // 하얀 아이
   { id: 'ppomi', name: '뽀미', file: 'ppomi.glb' }, // 살구색 곱슬이
-  // 모델은 tools/prep.py 로 만든다 (Tripo 원본 → 얼룩 지우기, 반짝이는 눈, 뼈대)
+  // 위 둘은 tools/prep.py (Tripo 원본 → 얼룩 지우기, 반짝이는 눈, 뼈대), 아래 둘은 tools/build_toy.py (도형으로 빚은 인형)
+  // voice: 대사는 같은 아이 것을 쓴다
+  { id: 'chamchi-toy', name: '참치', voice: 'chamchi', file: 'chamchi-toy.glb' },
+  { id: 'ppomi-toy', name: '뽀미', voice: 'ppomi', file: 'ppomi-toy.glb' },
 ]
 const dirFrom = (theta, phi) => V(Math.sin(theta) * Math.cos(phi), Math.cos(theta), Math.sin(theta) * Math.sin(phi))
 // 별 표면에 세우기: up = 바깥쪽, fwd = 바라보는 방향
@@ -316,15 +319,15 @@ export function createPlanet(canvas, overlay, opts) {
     activity = 'greet'
     poke()
     dogs.forEach((d, i) => {
-      const side = i ? 0.2 : -0.2
+      const side = (i - (dogs.length - 1) / 2) * 0.24
       d.root.visible = true
       const done = () => {
         face(d)
         hearts(d)
-        if (++n === 2) { activity = null; opts.onToast('참치랑 뽀미가 반겨줘!') }
+        if (++n === dogs.length) { activity = null; opts.onToast('참치랑 뽀미가 반겨줘!') }
       }
       if (reduced) { d.p.copy(front(side)); done(); return }
-      d.p.copy(r).multiplyScalar(-0.9).addScaledVector(UP, 0.35).addScaledVector(f, i ? 0.35 : 0.1).normalize()
+      d.p.copy(r).multiplyScalar(-0.9).addScaledVector(UP, 0.35).addScaledVector(f, 0.1 + i * 0.15).normalize()
       goTo(d, front(side), 1.1, done)
     })
   }
@@ -570,7 +573,7 @@ export function createPlanet(canvas, overlay, opts) {
     const u = down?.u
     if (e.type === 'pointerup' && u && down.moved < 10 && e.timeStamp - down.at < 500) {
       poke()
-      if (u.kind === 'dog') faceCamera(u.dog, say(u.dog, opts.pickLine(u.dog.id)))
+      if (u.kind === 'dog') faceCamera(u.dog, say(u.dog, opts.pickLine(u.dog.voice || u.dog.id)))
       else if (u.kind === 'paw') { pawPulse = 2; pawMat.opacity = 1; opts.onPaw() }
     }
     down = null
@@ -647,8 +650,8 @@ export function createPlanet(canvas, overlay, opts) {
 
     if (dogs.every((d) => d.ready)) {
       for (const d of dogs) updateDog(d, dt)
-      const [a, b] = dogs // 둘이 겹치지 않게 한가한 쪽을 살짝 민다
-      if (a.p.angleTo(b.p) < 0.24) {
+      for (const [i, a] of dogs.entries()) for (const b of dogs.slice(i + 1)) { // 겹치지 않게 한가한 쪽을 살짝 민다
+        if (a.p.angleTo(b.p) >= 0.24) continue
         const m = !b.until && !b.belly ? b : !a.until && !a.belly ? a : null
         const o = m === a ? b : a
         if (m) m.p.addScaledVector(_a.copy(m.p).sub(o.p).add(_b.set(1e-4, 0, 0)).normalize(), dt * 0.4).normalize()
