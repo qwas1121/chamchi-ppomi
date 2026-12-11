@@ -125,6 +125,35 @@ export function createPlanet(canvas, overlay, opts) {
     m.position.set(x, y, z)
     return m
   }
+  // 방석: 참치는 분홍 복슬 방석, 뽀미는 남색 테두리에 빨간 방석 (사진 속 그 방석들). 가끔 가서 자고, 밤엔 자주 잔다
+  const CUSHIONS = [[0.5, 2.3, '#f3c3d0', '#f8dbe3'], [0.62, 2.72, '#2f3f73', '#c8424e']].map(([th, ph, rim, mid]) => {
+    prop(th, ph, (g) => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.09, 12, 32).rotateX(Math.PI / 2), L(rim))
+      ring.position.y = 0.07
+      const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.27, 0.06, 32), L(mid))
+      seat.position.y = 0.03
+      g.add(ring, seat)
+    })
+    return dirFrom(th, ph)
+  })
+  // 삑삑이: 노란 고무 오리. 누르면 삑! 하고, 아이들이 달려와 물고 흔든다
+  const TOY_AT = dirFrom(0.42, 4.1)
+  const toy = prop(0.42, 4.1, (g) => {
+    const yellow = L('#ffd65a')
+    const body = new THREE.Mesh(ball8, yellow)
+    body.scale.set(0.09, 0.07, 0.11)
+    body.position.y = 0.07
+    const head = new THREE.Mesh(ball8, yellow)
+    head.scale.setScalar(0.06)
+    head.position.set(0, 0.16, 0.06)
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.06, 10).rotateX(Math.PI / 2), L('#ff9a3c'))
+    beak.position.set(0, 0.15, 0.13)
+    const eyes = [-1, 1].map((x) => { const e = new THREE.Mesh(ball8, new THREE.MeshBasicMaterial({ color: '#2b2340' })); e.scale.setScalar(0.011); e.position.set(x * 0.032, 0.18, 0.105); return e })
+    const hit = hitBall(0.22, { kind: 'toy' })
+    hit.position.y = 0.1
+    g.add(body, head, beak, ...eyes, hit)
+  })
+  let toyPulse = 0
   prop(1.02, 0.5, (g) => { // 강아지집
     const roof = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.3, 4), L('#f3c3d0'))
     roof.position.y = 0.5
@@ -233,6 +262,26 @@ export function createPlanet(canvas, overlay, opts) {
   scene.add(paw)
   let pawPulse = 0
 
+  // ── 소리: 브라우저에서 바로 만든다 (첫 누름 뒤에만 소리가 난다) ──
+  let audio
+  function tone(f0, f1, dur, type = 'sine', vol = 0.12) {
+    try {
+      audio ||= new AudioContext()
+      audio.resume()
+      const at = audio.currentTime, o = audio.createOscillator(), g = audio.createGain()
+      o.type = type
+      o.frequency.setValueAtTime(f0, at)
+      o.frequency.exponentialRampToValueAtTime(f1, at + dur * 0.6)
+      g.gain.setValueAtTime(0.0001, at)
+      g.gain.exponentialRampToValueAtTime(vol, at + 0.01)
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur)
+      o.connect(g).connect(audio.destination)
+      o.start(at)
+      o.stop(at + dur + 0.02)
+    } catch {} // 소리를 못 내는 브라우저면 조용히 넘어간다
+  }
+  const squeak = () => { tone(900, 1500, 0.16, 'triangle', 0.1); setTimeout(() => tone(1400, 900, 0.12, 'triangle', 0.08), 140) }
+
   // ── 화면 좌표, 하트, 말풍선 ──
   let W = 1, H = 1
   const toScreen = (world) => {
@@ -272,7 +321,7 @@ export function createPlanet(canvas, overlay, opts) {
 
   // ── 강아지 ──
   let t = 0 // 별의 시간(초). 화면에서 벗어나면 멈춘다
-  let activity = null // 지금 하는 놀이: greet | snack | ball | chase
+  let activity = null // 지금 하는 놀이: greet | snack | ball | chase | toy | bubble
   let resumeAt = 0
   const poke = () => { controls.autoRotate = false; resumeAt = t + 6 }
   const busy = () => opts.onToast('잠깐, 지금 노는 중이야!')
@@ -367,6 +416,8 @@ export function createPlanet(canvas, overlay, opts) {
     const lead = dogs[0]
     if (d !== lead && d.p.angleTo(lead.p) > 0.45) { // 뽀미는 참치가 멀어지면 따라간다
       goTo(d, V().randomDirection().multiplyScalar(0.3).add(lead.p).normalize(), 0.5, null, 0.12)
+    } else if (Math.random() < (look.time === 'night' ? 0.6 : 0.15)) {
+      goTo(d, CUSHIONS[dogs.indexOf(d)], 0.22, () => { act(d, 'sleep', 6 + Math.random() * 6); say(d, '쿨쿨…') }, 0.03)
     } else {
       goTo(d, dirFrom(0.08 + Math.random() * 0.7, Math.random() * 6.28), 0.22)
     }
@@ -401,7 +452,7 @@ export function createPlanet(canvas, overlay, opts) {
     d.h.addScaledVector(d.p, -d.h.dot(d.p)).normalize()
     orient(d.root, d.p, d.h)
 
-    const P = d.parts, happy = petting || d.belly
+    const P = d.parts, happy = petting || d.belly, sleep = d.anim === 'sleep', shake = d.anim === 'shake'
     if (moving) d.phase += dt * (6 + d.speed * 14)
     const sw = moving ? Math.sin(d.phase) * 0.7 : 0
     ;[sw, -sw, -sw, sw].forEach((x, i) => {
@@ -419,19 +470,23 @@ export function createPlanet(canvas, overlay, opts) {
     }
     const mood = still && !near ? d.mood : ''
     d.hz = damp(d.hz ?? 0, mood === 'tilt' ? d.headTilt : 0, dt, 5)
-    d.hy = damp(d.hy ?? d.yaw0, d.yaw0 + (mood === 'look' ? d.headYaw : 0), dt, 4)
-    d.hx = damp(d.hx ?? 0, d.anim === 'eat' ? 0.55 + Math.sin(t * 16) * 0.12 : near ? -0.45 : mood === 'sniff' ? 0.45 + Math.sin(t * 22) * 0.05 : 0, dt, 12)
+    d.hy = damp(d.hy ?? d.yaw0, d.yaw0 + (mood === 'look' ? d.headYaw : 0) + (shake ? Math.sin(t * 20) * 0.5 : 0), dt, shake ? 30 : 4)
+    d.hx = damp(d.hx ?? 0, d.anim === 'eat' ? 0.55 + Math.sin(t * 16) * 0.12 : sleep ? 0.35 : shake ? 0.3 : near ? -0.45 : mood === 'sniff' ? 0.45 + Math.sin(t * 22) * 0.05 : 0, dt, 12)
     d.walk = damp(d.walk ?? 0, moving ? 1 : 0, dt, 6) // 걸을 땐 발걸음 따라 고개가 끄덕이고 살랑인다
     P.head.rotation.z = d.hz + Math.sin(d.phase) * 0.07 * d.walk
     P.head.rotation.y = d.hy + Math.sin(d.phase + 0.6) * 0.12 * d.walk
     P.head.rotation.x = d.hx + Math.sin(d.phase * 2) * 0.08 * d.walk
     d.tilt.rotation.z = damp(d.tilt.rotation.z, d.belly ? 1.75 : 0, dt, 6)
-    d.tilt.position.y = damp(d.tilt.position.y, d.belly ? 0.15 : moving ? Math.abs(Math.sin(d.phase)) * (activity === 'chase' ? 0.1 : 0.04) : 0, dt, 14)
-    for (const e of d.eyes) e.scale.y = damp(e.scale.y, happy ? 0.12 : 1, dt, 16)
+    const hop = activity === 'chase' || activity === 'bubble' ? 0.1 : 0.04 // 나비·방울 쫓을 땐 깡총깡총
+    const jump = t - (d.jumpAt ?? -9) < 0.45 ? Math.sin(((t - d.jumpAt) / 0.45) * Math.PI) * 0.28 : 0 // 방울 잡으러 폴짝
+    d.tilt.position.y = damp(d.tilt.position.y, d.belly ? 0.15 : sleep ? -0.1 : jump || (moving ? Math.abs(Math.sin(d.phase)) * hop : 0), dt, jump ? 40 : 14) // 자면 방석에 폭 파묻힌다
+    d.tilt.scale.y = sleep && !reduced ? 1 + Math.sin(t * 2.2 + d.seed) * 0.025 : 1 // 새근새근 숨쉬기
+    for (const e of d.eyes) e.scale.y = damp(e.scale.y, happy || sleep ? 0.12 : 1, dt, 16)
   }
 
   // 누른 아이는 멈춰서 얼굴(몸이 아니라)을 카메라 쪽으로 돌리고 말하는 동안 기다린다
   function faceCamera(d, ms) {
+    if (d.anim === 'sleep') Object.assign(d, { until: 0, after: null, anim: 'idle' }) // 자다가 깬다
     if (activity || d.belly) return
     const c = camera.position.clone().addScaledVector(d.p, -R)
     c.addScaledVector(d.p, -c.dot(d.p)).normalize()
@@ -577,6 +632,78 @@ export function createPlanet(canvas, overlay, opts) {
     opts.onToast('나비가 너무 빨라서 놓쳤어, 히히')
   }
 
+  // ── 삑삑이: 누르면 삑! 먼저 닿은 아이가 물고 흔든다 ──
+  function squeakToy() {
+    squeak()
+    toyPulse = 0.4
+    if (activity) return
+    poke()
+    activity = 'toy'
+    for (const d of dogs) goTo(d, TOY_AT, 1, () => {
+      dogs.forEach((o) => o !== d && stop(o))
+      const timer = setInterval(squeak, 450)
+      act(d, 'shake', 2.4, () => {
+        clearInterval(timer)
+        hearts(d)
+        activity = null
+        opts.onToast(`${d.name}가 삑삑이를 물고 신나게 흔들었어!`)
+      })
+    }, 0.13)
+  }
+
+  // ── 비눗방울: 앞쪽 하늘에 방울을 불면 아이들이 폴짝 뛰어 톡톡 터뜨린다 ──
+  const bubbleMat = new THREE.MeshStandardMaterial({ color: '#e6f6ff', emissive: '#bfe3ff', emissiveIntensity: 0.25, roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.55, depthWrite: false })
+  let bubbles = [], bubbleEnd = 0
+  function blowBubbles() {
+    if (activity) return busy()
+    poke()
+    activity = 'bubble'
+    bubbleEnd = t + 14
+    const f = camFlat(), r = V().crossVectors(UP, f)
+    bubbles = [...Array(7)].map((_, i) => {
+      const m = new THREE.Mesh(ball8, bubbleMat)
+      const size = 0.09 + Math.random() * 0.06
+      m.scale.setScalar(size)
+      scene.add(m)
+      const dir = V().copy(UP).addScaledVector(f, 0.15 + Math.random() * 0.8).addScaledVector(r, (i - 3) * 0.24).normalize()
+      return { m, size, dir, drift: V().randomDirection(), h: 0.5 + Math.random() * 0.3, seed: Math.random() * 6, pop: 0 }
+    })
+    tone(500, 800, 0.3, 'sine', 0.05)
+    opts.onToast('비눗방울이다! 참치랑 뽀미가 잡으러 가')
+  }
+  function updateBubbles(dt) {
+    for (const b of bubbles) {
+      if (b.pop) { // 터질 땐 잠깐 커졌다가 사라진다
+        b.pop += dt
+        b.m.scale.setScalar(b.size * (1 + b.pop * 4))
+        if (b.pop > 0.15) b.m.visible = false
+        continue
+      }
+      b.drift.addScaledVector(b.dir, -b.drift.dot(b.dir)).normalize()
+      if (!reduced) b.dir.addScaledVector(b.drift, dt * 0.12).normalize()
+      b.m.position.copy(b.dir).multiplyScalar(R + b.h + Math.sin(t * 1.6 + b.seed) * 0.08)
+    }
+    const left = bubbles.filter((b) => !b.pop)
+    for (const d of dogs) {
+      if (!left.length) break
+      const hit = t > (d.nextPop ?? 0) && left.find((b) => d.p.angleTo(b.dir) < 0.08)
+      if (hit) { d.nextPop = t + 0.9 // 터뜨리고 잠깐 좋아하다가 다음 방울로
+        hit.pop = 1e-3; d.jumpAt = t; tone(1200, 1800, 0.07, 'sine', 0.06); hearts(d, 1) }
+      if (!d.chasing || d.chasing.pop) { // 다음으로 가까운 방울
+        d.chasing = left.filter((b) => !b.pop).sort((a, b) => d.p.angleTo(a.dir) - d.p.angleTo(b.dir))[0]
+        if (d.chasing) goTo(d, d.chasing.dir, 0.6, null, -1)
+      }
+    }
+    if (!bubbles.length || (!left.length && bubbles.every((b) => b.pop > 0.15)) || t > bubbleEnd) {
+      for (const b of bubbles) scene.remove(b.m)
+      const all = !left.length
+      bubbles = []
+      dogs.forEach((d) => { d.chasing = null; stop(d) })
+      activity = null
+      opts.onToast(all ? '방울을 다 터뜨렸다!' : '방울이 하늘로 날아갔어')
+    }
+  }
+
   // ── 누르기 / 쓰다듬기 ──
   const ray = new THREE.Raycaster()
   const ndc = new THREE.Vector2()
@@ -624,6 +751,7 @@ export function createPlanet(canvas, overlay, opts) {
       poke()
       if (u.kind === 'dog') faceCamera(u.dog, say(u.dog, opts.pickLine(u.dog.id)))
       else if (u.kind === 'butterfly') chase(u.b)
+      else if (u.kind === 'toy') squeakToy()
       else if (u.kind === 'paw') { pawPulse = 2; pawMat.opacity = 1; opts.onPaw() }
     }
     down = null
@@ -708,11 +836,16 @@ export function createPlanet(canvas, overlay, opts) {
       }
       updateBall(dt)
       if (activity === 'chase' && t > chaseEnd) endChase()
+      if (activity === 'bubble') updateBubbles(dt)
     }
     if (boneFall > 0) {
       boneFall -= dt
       orient(bone, boneDir, downhill(boneDir), 0.03 + Math.max(0, boneFall) * 3)
       if (boneFall <= 0) landSnack()
+    }
+    if (toyPulse > 0) { // 눌린 삑삑이가 납작해졌다 돌아온다
+      toyPulse -= dt
+      toy.scale.set(1, 1 - Math.max(0, Math.sin(toyPulse * 16)) * 0.3, 1)
     }
     if (pawPulse > 0) {
       pawPulse -= dt
@@ -745,7 +878,7 @@ export function createPlanet(canvas, overlay, opts) {
   io.observe(canvas)
 
   return {
-    setLook, dropSnack, throwBall,
+    setLook, dropSnack, throwBall, blowBubbles,
     say: (id, text) => say(dogs.find((d) => d.id === id), text),
     dispose() {
       io.disconnect()

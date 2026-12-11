@@ -79,6 +79,7 @@ function release(e, kind) {
 }
 // 키보드(Enter)로 눌렀을 때는 앞쪽에 놓고, 적당히 던진다
 const keySnack = (e) => e.detail === 0 && planet.dropSnack()
+const bubbles = () => planet.blowBubbles()
 const keyBall = (e) => e.detail === 0 && planet.throwBall(0, -1.2)
 
 onMounted(() => {
@@ -117,6 +118,7 @@ onBeforeUnmount(() => {
       <button class="hold" @pointerdown="grab($event, '🎾')" @pointermove="drag" @pointerup="release($event, 'ball')" @pointercancel="ghost.show = false" @click="keyBall">
         <span class="ico" aria-hidden="true">🎾</span>휙 던지기
       </button>
+      <button @click="bubbles"><span class="ico" aria-hidden="true">🫧</span>비눗방울</button>
       <button :aria-pressed="playing" @click="playing = box.toggle()"><span class="ico" aria-hidden="true">🎵</span>오르골</button>
     </div>
     <span v-if="ghost.show" class="ghost" :style="{ left: ghost.x + 'px', top: ghost.y + 'px' }">{{ ghost.icon }}</span>
